@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var createRoomButton: Button
     private var room: live.videosdk.rtc.android.Room? = null
     private var joined = false
+    private var joinInProgress = false
     private val savedFields by lazy {
         getSharedPreferences("videosdk_fields_${BuildConfig.APP_ROLE.lowercase()}", MODE_PRIVATE)
     }
@@ -260,7 +261,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (room != null || joinInProgress || joined) {
+            statusText.text = "Room masih aktif atau sedang bergabung. Akhiri sesi terlebih dahulu."
+            connectButton.isEnabled = false
+            leaveButton.isEnabled = room != null
+            return
+        }
         connectButton.isEnabled = false
+        leaveButton.isEnabled = true
+        joinInProgress = true
         statusText.text = "Menghubungkan..."
         try {
             if (!isParent) startCameraForegroundService()
@@ -276,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             newRoom.addEventListener(object : RoomEventListener() {
                 override fun onRoomJoined(switchRoomId: String?) {
                     joined = true
+                    joinInProgress = false
                     statusText.text = "Terhubung ke ruang: $roomId"
                     connectButton.isEnabled = false
                     leaveButton.isEnabled = true
@@ -299,6 +309,7 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onRoomLeft(reason: LeaveReason) {
                     joined = false
+                    joinInProgress = false
                     room = null
                     statusText.text = "Sesi berakhir"
                     connectButton.isEnabled = true
@@ -319,12 +330,18 @@ class MainActivity : AppCompatActivity() {
                     newRoom.join()
                 } catch (error: Exception) {
                     statusText.text = "Gagal bergabung: ${error.message}"
+                    if (room === newRoom) room = null
+                    joined = false
+                    joinInProgress = false
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
                     if (!isParent) stopCameraForegroundService()
                 }
             }
         } catch (error: Exception) {
+            room = null
+            joined = false
+            joinInProgress = false
             statusText.text = "Gagal menyiapkan ruang: ${error.message}"
             connectButton.isEnabled = true
             if (!isParent) stopCameraForegroundService()
@@ -362,13 +379,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disconnect() {
-        val current = room ?: return
+        val current = room ?: run {
+            statusText.text = "Tidak ada sesi Room aktif."
+            leaveButton.isEnabled = false
+            connectButton.isEnabled = true
+            return
+        }
         leaveButton.isEnabled = false
+        connectButton.isEnabled = false
         lifecycleScope.launch {
             try {
                 current.leave()
             } catch (error: Exception) {
                 statusText.text = "Kesalahan saat keluar: ${error.message}"
+                room = null
+                joined = false
+                joinInProgress = false
+                leaveButton.isEnabled = false
                 connectButton.isEnabled = true
             }
         }
