@@ -13,7 +13,7 @@ Proyek Android mandiri untuk menguji kestabilan video real-time. Tidak mengambil
 1. Buka dashboard VideoSDK → **API Keys**.
 2. Generate token sementara baru dengan role **Crawler**. Token ini hanya untuk tombol **Buat Room Baru** di aplikasi Parent.
 3. Generate token sementara lain dengan role **RTC**. Token ini dipakai untuk bergabung pada kedua aplikasi.
-4. Jangan kirim token atau API Secret ke chat, jangan commit ke GitHub, dan jangan masukkan API Secret ke APK. Kedua token hanya dimasukkan manual saat pengujian dan tidak disimpan aplikasi.
+4. Jangan kirim token atau API Secret ke chat, jangan commit ke GitHub, dan jangan masukkan API Secret ke APK. Token Crawler dan RTC dimasukkan manual setiap kali aplikasi dibuka dan tidak disimpan oleh aplikasi. Room ID dan nama perangkat saja yang disimpan secara lokal.
 
 ## Menjalankan pengujian
 
