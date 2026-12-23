@@ -2,8 +2,10 @@ package com.patlu43patlu.ujicoba
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -12,98 +14,241 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import live.hms.roomkit.ui.HMSPrebuiltOptions
-import live.hms.roomkit.ui.HMSRoomKit
+import androidx.lifecycle.lifecycleScope
+import live.videosdk.rtc.android.Mode
+import live.videosdk.rtc.android.VideoSDK
+import live.videosdk.rtc.android.VideoView
+import live.videosdk.rtc.android.listeners.ParticipantEventListener
+import live.videosdk.rtc.android.listeners.RoomEventListener
+import live.videosdk.rtc.android.MediaType
+import live.videosdk.rtc.android.RTCStream
+import kotlinx.coroutines.launch
+import org.webrtc.VideoTrack
 
 class MainActivity : AppCompatActivity() {
-    private lateinit var roomCodeInput: EditText
+    private lateinit var roomIdInput: EditText
+    private lateinit var tokenInput: EditText
     private lateinit var nameInput: EditText
+    private lateinit var statusText: TextView
+    private lateinit var remoteVideo: VideoView
+    private lateinit var connectButton: Button
+    private lateinit var leaveButton: Button
+    private var room: live.videosdk.rtc.android.Room? = null
+    private var joined = false
+
+    private val isParent get() = BuildConfig.APP_ROLE == "Parent"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        VideoSDK.initialize(applicationContext)
+        buildScreen()
+    }
 
-        val padding = (24 * resources.displayMetrics.density).toInt()
+    private fun buildScreen() {
+        val pad = (18 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(padding, padding, padding, padding)
-            setBackgroundColor(0xFFF5F8FC.toInt())
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.rgb(245, 248, 252))
         }
-
         val title = TextView(this).apply {
-            text = "Uji Coba RTC — ${BuildConfig.APP_ROLE}"
-            textSize = 24f
-            setTextColor(0xFF172B4D.toInt())
+            text = "Uji VideoSDK — ${BuildConfig.APP_ROLE}"
+            textSize = 23f
+            setTextColor(Color.rgb(25, 45, 72))
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = if (BuildConfig.APP_ROLE == "Child") {
-                "Kirim kamera ke aplikasi Parent"
-            } else {
-                "Terima video dari aplikasi Child"
-            }
-            textSize = 15f
-            setTextColor(0xFF52647A.toInt())
+            text = if (isParent) "Penerima video (RECV_ONLY)" else "Pengirim kamera (SEND_AND_RECV)"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
             gravity = Gravity.CENTER
         }
-
-        roomCodeInput = EditText(this).apply {
-            hint = "Room Code untuk role ${BuildConfig.APP_ROLE}"
+        roomIdInput = EditText(this).apply {
+            hint = "Room ID dari dashboard VideoSDK"
             singleLine = true
+        }
+        tokenInput = EditText(this).apply {
+            hint = "Tempel RTC Token 7 hari"
+            singleLine = false
+            minLines = 2
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         nameInput = EditText(this).apply {
             hint = "Nama perangkat"
             singleLine = true
-            setText(BuildConfig.APP_ROLE)
+            setText(if (isParent) "Parent" else "Child")
         }
-        val joinButton = Button(this).apply {
+        statusText = TextView(this).apply {
+            text = "Belum terhubung"
+            textSize = 14f
+            setTextColor(Color.rgb(70, 85, 105))
+            gravity = Gravity.CENTER
+            setPadding(0, pad / 2, 0, pad / 2)
+        }
+        remoteVideo = VideoView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = if (isParent) View.VISIBLE else View.GONE
+        }
+        connectButton = Button(this).apply {
             text = "Hubungkan"
-            setOnClickListener { joinRoom() }
+            setOnClickListener { connect() }
+        }
+        leaveButton = Button(this).apply {
+            text = "Akhiri sesi"
+            isEnabled = false
+            setOnClickListener { disconnect() }
         }
 
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(roomCodeInput, matchWidth())
+        root.addView(title, matchWidth())
+        root.addView(subtitle, matchWidth())
+        root.addView(roomIdInput, matchWidth())
+        root.addView(tokenInput, matchWidth())
         root.addView(nameInput, matchWidth())
-        root.addView(joinButton, matchWidth())
+        root.addView(connectButton, matchWidth())
+        root.addView(leaveButton, matchWidth())
+        root.addView(statusText, matchWidth())
+        root.addView(remoteVideo, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            if (isParent) (360 * resources.displayMetrics.density).toInt() else 1
+        ))
         setContentView(root)
     }
 
-    private fun matchWidth(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = (12 * resources.displayMetrics.density).toInt()
+    private fun matchWidth() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
+
+    private fun connect() {
+        val roomId = roomIdInput.text.toString().trim()
+        val token = tokenInput.text.toString().trim()
+        val name = nameInput.text.toString().trim().ifBlank { BuildConfig.APP_ROLE }
+        if (roomId.isBlank()) {
+            roomIdInput.error = "Room ID wajib diisi"
+            return
         }
-
-    private fun joinRoom() {
-        val roomCode = roomCodeInput.text.toString().trim()
-        val userName = nameInput.text.toString().trim().ifBlank { BuildConfig.APP_ROLE }
-
-        if (roomCode.isBlank()) {
-            roomCodeInput.error = "Masukkan Room Code dari dashboard 100ms"
+        if (token.isBlank()) {
+            tokenInput.error = "RTC Token wajib diisi"
             return
         }
 
-        val permissions = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        val missing = permissions.filter {
+        val required = if (isParent) emptyArray() else arrayOf(Manifest.permission.CAMERA)
+        val missing = required.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_MEDIA_PERMISSIONS)
-            Toast.makeText(this, "Izinkan kamera dan mikrofon, lalu tekan Hubungkan lagi.", Toast.LENGTH_LONG).show()
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_PERMISSIONS)
+            Toast.makeText(this, "Izinkan kamera, lalu tekan Hubungkan lagi.", Toast.LENGTH_LONG).show()
             return
         }
 
+        connectButton.isEnabled = false
+        statusText.text = "Menghubungkan..."
         try {
-            HMSRoomKit.launchPrebuilt(roomCode, this, HMSPrebuiltOptions(userName))
+            val newRoom = VideoSDK.createRoom(
+                roomId = roomId,
+                token = token,
+                participantName = name,
+                micEnabled = false,
+                camEnabled = !isParent,
+                mode = if (isParent) Mode.RECV_ONLY else Mode.SEND_AND_RECV
+            )
+            room = newRoom
+            newRoom.addEventListener(object : RoomEventListener() {
+                override fun onRoomJoined(switchRoomId: String?) {
+                    joined = true
+                    statusText.text = "Terhubung ke ruang: $roomId"
+                    connectButton.isEnabled = false
+                    leaveButton.isEnabled = true
+                    if (isParent) newRoom.participants.values.forEach { attachParticipant(it) }
+                }
+
+                override fun onParticipantJoined(participant: live.videosdk.rtc.android.Participant) {
+                    if (isParent) attachParticipant(participant)
+                    statusText.text = "Terhubung — peserta: ${participant.displayName}"
+                }
+
+                override fun onParticipantLeft(
+                    participant: live.videosdk.rtc.android.Participant,
+                    reason: live.videosdk.rtc.android.LeaveReason
+                ) {
+                    if (isParent) {
+                        remoteVideo.removeTrack()
+                        statusText.text = "Peserta keluar dari ruang"
+                    }
+                }
+
+                override fun onRoomLeft(reason: live.videosdk.rtc.android.LeaveReason) {
+                    joined = false
+                    room = null
+                    statusText.text = "Sesi berakhir"
+                    connectButton.isEnabled = true
+                    leaveButton.isEnabled = false
+                    if (isParent) remoteVideo.removeTrack()
+                }
+
+                override fun onError(error: live.videosdk.rtc.android.VideoSDKError) {
+                    runOnUiThread {
+                        statusText.text = "Kesalahan VideoSDK: ${error.message}"
+                        connectButton.isEnabled = true
+                        leaveButton.isEnabled = joined
+                    }
+                }
+            })
+            lifecycleScope.launch {
+                try {
+                    newRoom.join()
+                } catch (error: Exception) {
+                    statusText.text = "Gagal bergabung: ${error.message}"
+                    connectButton.isEnabled = true
+                    leaveButton.isEnabled = false
+                }
+            }
         } catch (error: Exception) {
-            Toast.makeText(this, "Gagal membuka ruang: ${error.message}", Toast.LENGTH_LONG).show()
+            statusText.text = "Gagal menyiapkan ruang: ${error.message}"
+            connectButton.isEnabled = true
         }
     }
 
+    private fun attachParticipant(participant: live.videosdk.rtc.android.Participant) {
+        participant.addEventListener(object : ParticipantEventListener() {
+            override fun onStreamEnabled(stream: RTCStream) {
+                if (stream.kind == MediaType.VIDEO) {
+                    runOnUiThread {
+                        remoteVideo.addTrack(stream.track as VideoTrack)
+                        statusText.text = "Menerima video dari ${participant.displayName}"
+                    }
+                }
+            }
+
+            override fun onStreamDisabled(stream: RTCStream) {
+                if (stream.kind == MediaType.VIDEO) runOnUiThread { remoteVideo.removeTrack() }
+            }
+        })
+    }
+
+    private fun disconnect() {
+        val current = room ?: return
+        leaveButton.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                current.leave()
+            } catch (error: Exception) {
+                statusText.text = "Kesalahan saat keluar: ${error.message}"
+                connectButton.isEnabled = true
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (isParent) remoteVideo.releaseSurfaceViewRenderer()
+        super.onDestroy()
+    }
+
     companion object {
-        private const val REQUEST_MEDIA_PERMISSIONS = 1001
+        private const val REQUEST_PERMISSIONS = 1001
     }
 }
