@@ -15,24 +15,33 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import live.videosdk.rtc.android.Mode
-import live.videosdk.rtc.android.VideoSDK
-import live.videosdk.rtc.android.VideoView
-import live.videosdk.rtc.android.listeners.ParticipantEventListener
-import live.videosdk.rtc.android.listeners.RoomEventListener
 import live.videosdk.rtc.android.MediaType
 import live.videosdk.rtc.android.RTCStream
+import live.videosdk.rtc.android.VideoSDK
+import live.videosdk.rtc.android.VideoView
+import live.videosdk.rtc.android.lib.LeaveReason
+import live.videosdk.rtc.android.lib.Mode
+import live.videosdk.rtc.android.lib.VideoSDKError
+import live.videosdk.rtc.android.listeners.ParticipantEventListener
+import live.videosdk.rtc.android.listeners.RoomEventListener
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.webrtc.VideoTrack
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import videosdk.org.webrtc.VideoTrack
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
     private lateinit var roomIdInput: EditText
     private lateinit var tokenInput: EditText
+    private lateinit var apiTokenInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var statusText: TextView
     private lateinit var remoteVideo: VideoView
     private lateinit var connectButton: Button
     private lateinit var leaveButton: Button
+    private lateinit var createRoomButton: Button
     private var room: live.videosdk.rtc.android.Room? = null
     private var joined = false
 
@@ -65,12 +74,26 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         roomIdInput = EditText(this).apply {
-            hint = "Room ID dari dashboard VideoSDK"
-            singleLine = true
+            hint = "Room ID"
+            setSingleLine(true)
+        }
+        apiTokenInput = EditText(this).apply {
+            hint = "Token API Crawler (khusus membuat Room)"
+            setSingleLine(false)
+            minLines = 2
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            visibility = if (isParent) View.VISIBLE else View.GONE
+        }
+        createRoomButton = Button(this).apply {
+            text = "Buat Room Baru"
+            visibility = if (isParent) View.VISIBLE else View.GONE
+            setOnClickListener { createRoom() }
         }
         tokenInput = EditText(this).apply {
-            hint = "Tempel RTC Token 7 hari"
-            singleLine = false
+            hint = "Tempel RTC Token (untuk bergabung)"
+            setSingleLine(false)
             minLines = 2
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -78,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         }
         nameInput = EditText(this).apply {
             hint = "Nama perangkat"
-            singleLine = true
+            setSingleLine(true)
             setText(if (isParent) "Parent" else "Child")
         }
         statusText = TextView(this).apply {
@@ -105,6 +128,8 @@ class MainActivity : AppCompatActivity() {
         root.addView(title, matchWidth())
         root.addView(subtitle, matchWidth())
         root.addView(roomIdInput, matchWidth())
+        root.addView(apiTokenInput, matchWidth())
+        root.addView(createRoomButton, matchWidth())
         root.addView(tokenInput, matchWidth())
         root.addView(nameInput, matchWidth())
         root.addView(connectButton, matchWidth())
@@ -122,12 +147,55 @@ class MainActivity : AppCompatActivity() {
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
 
+    private fun createRoom() {
+        val apiToken = apiTokenInput.text.toString().trim()
+        if (apiToken.isBlank()) {
+            apiTokenInput.error = "Token API Crawler wajib diisi"
+            return
+        }
+        createRoomButton.isEnabled = false
+        statusText.text = "Membuat Room..."
+        lifecycleScope.launch {
+            try {
+                val newRoomId = withContext(Dispatchers.IO) {
+                    val connection = (URL("https://api.videosdk.live/v2/rooms").openConnection() as HttpURLConnection)
+                    try {
+                        connection.requestMethod = "POST"
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 15000
+                        connection.doOutput = true
+                        connection.setRequestProperty("Authorization", apiToken)
+                        connection.setRequestProperty("Content-Type", "application/json")
+                        connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                        val code = connection.responseCode
+                        val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        if (code !in 200..299) {
+                            val message = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                            throw IllegalStateException("HTTP $code: ${message?.takeIf { it.isNotBlank() } ?: body.take(240)}")
+                        }
+                        JSONObject(body).optString("roomId").takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException("Respons API tidak berisi roomId")
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+                roomIdInput.setText(newRoomId)
+                statusText.text = "Room berhasil dibuat. Room ID siap dibagikan ke Child."
+            } catch (error: Exception) {
+                statusText.text = "Gagal membuat Room: ${error.message}"
+            } finally {
+                createRoomButton.isEnabled = true
+            }
+        }
+    }
+
     private fun connect() {
         val roomId = roomIdInput.text.toString().trim()
         val token = tokenInput.text.toString().trim()
         val name = nameInput.text.toString().trim().ifBlank { BuildConfig.APP_ROLE }
         if (roomId.isBlank()) {
-            roomIdInput.error = "Room ID wajib diisi"
+            roomIdInput.error = "Room ID wajib diisi atau buat Room baru"
             return
         }
         if (token.isBlank()) {
@@ -173,7 +241,7 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onParticipantLeft(
                     participant: live.videosdk.rtc.android.Participant,
-                    reason: live.videosdk.rtc.android.LeaveReason
+                    reason: LeaveReason
                 ) {
                     if (isParent) {
                         remoteVideo.removeTrack()
@@ -181,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                override fun onRoomLeft(reason: live.videosdk.rtc.android.LeaveReason) {
+                override fun onRoomLeft(reason: LeaveReason) {
                     joined = false
                     room = null
                     statusText.text = "Sesi berakhir"
@@ -190,7 +258,7 @@ class MainActivity : AppCompatActivity() {
                     if (isParent) remoteVideo.removeTrack()
                 }
 
-                override fun onError(error: live.videosdk.rtc.android.VideoSDKError) {
+                override fun onError(error: VideoSDKError) {
                     runOnUiThread {
                         statusText.text = "Kesalahan VideoSDK: ${error.message}"
                         connectButton.isEnabled = true
