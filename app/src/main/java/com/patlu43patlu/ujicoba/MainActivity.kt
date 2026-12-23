@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var participantStatusText: TextView
     private lateinit var videoStatusText: TextView
+    private lateinit var resolutionStatusText: TextView
     private lateinit var remoteVideo: VideoView
     private lateinit var connectButton: Button
     private lateinit var leaveButton: Button
@@ -143,6 +144,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.rgb(70, 85, 105))
             gravity = Gravity.CENTER
         }
+        resolutionStatusText = TextView(this).apply {
+            text = if (isParent) "Resolusi: belum menerima video" else "Resolusi: —"
+            textSize = 12f
+            setTextColor(Color.rgb(90, 105, 125))
+            gravity = Gravity.CENTER
+        }
         remoteVideo = VideoView(this).apply {
             setBackgroundColor(Color.BLACK)
             visibility = if (isParent) View.VISIBLE else View.GONE
@@ -168,6 +175,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(statusText, matchWidth())
         root.addView(participantStatusText, matchWidth())
         root.addView(videoStatusText, matchWidth())
+        root.addView(resolutionStatusText, matchWidth())
 
         // SurfaceView milik VideoView ditempatkan di luar ScrollView.
         // Ini menghindari masalah komposisi SurfaceView saat menjadi anak
@@ -382,6 +390,7 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "Sesi berakhir"
                     participantStatusText.text = "Peserta: belum ada"
                     videoStatusText.text = if (isParent) "Video: menunggu Child" else "Kamera: tidak aktif"
+                    resolutionStatusText.text = "Resolusi: —"
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
                     if (isParent) remoteVideo.removeTrack() else stopCameraForegroundService()
@@ -458,7 +467,7 @@ class MainActivity : AppCompatActivity() {
                                     rotation: Int
                                 ) {
                                     runOnUiThread {
-                                        videoStatusText.text =
+                                        resolutionStatusText.text =
                                             "Resolusi video: ${videoWidth}x${videoHeight} (rotasi ${rotation}°)"
                                     }
                                 }
