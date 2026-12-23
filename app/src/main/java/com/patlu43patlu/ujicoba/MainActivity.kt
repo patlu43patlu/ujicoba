@@ -145,18 +145,31 @@ class MainActivity : AppCompatActivity() {
         root.addView(connectButton, matchWidth())
         root.addView(leaveButton, matchWidth())
         root.addView(statusText, matchWidth())
-        root.addView(remoteVideo, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            if (isParent) (360 * resources.displayMetrics.density).toInt() else 1
-        ))
-        // Bungkus seluruh konten dalam ScrollView agar area video di bagian bawah
-        // tetap dapat dijangkau pada layar ponsel yang lebih pendek.
-        val scrollView = ScrollView(this).apply {
+
+        // SurfaceView milik VideoView ditempatkan di luar ScrollView.
+        // Ini menghindari masalah komposisi SurfaceView saat menjadi anak
+        // dari kontainer yang dapat digulir pada sejumlah perangkat Android.
+        val controlsScroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             addView(root)
         }
-        setContentView(scrollView)
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            addView(controlsScroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ))
+            if (isParent) {
+                addView(remoteVideo, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (360 * resources.displayMetrics.density).toInt()
+                ))
+            }
+        }
+        setContentView(screen)
         restoreSavedFields()
         attachFieldPersistence()
     }
