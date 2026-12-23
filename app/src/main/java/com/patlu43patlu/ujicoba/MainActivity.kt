@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import videosdk.org.webrtc.VideoTrack
+import videosdk.org.webrtc.RendererCommon
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -366,8 +367,34 @@ class MainActivity : AppCompatActivity() {
             override fun onStreamEnabled(stream: RTCStream) {
                 if (stream.kind == MediaType.VIDEO) {
                     runOnUiThread {
-                        remoteVideo.addTrack(stream.track as VideoTrack)
-                        statusText.text = "Menerima video dari ${participant.displayName}"
+                        try {
+                            val videoTrack = stream.track as? VideoTrack
+                            if (videoTrack == null) {
+                                statusText.text = "Aliran video diterima, tetapi jenis track tidak sesuai."
+                                return@runOnUiThread
+                            }
+                            remoteVideo.addTrack(videoTrack, object : RendererCommon.RendererEvents {
+                                override fun onFirstFrameRendered() {
+                                    runOnUiThread {
+                                        statusText.text = "Gambar video Child berhasil tampil."
+                                    }
+                                }
+
+                                override fun onFrameResolutionChanged(
+                                    videoWidth: Int,
+                                    videoHeight: Int,
+                                    rotation: Int
+                                ) {
+                                    runOnUiThread {
+                                        statusText.text =
+                                            "Menerima gambar Child: ${videoWidth}x${videoHeight} (rotasi ${rotation}°)"
+                                    }
+                                }
+                            })
+                            statusText.text = "Aliran video diterima; menunggu gambar pertama..."
+                        } catch (error: Exception) {
+                            statusText.text = "Gagal menampilkan video: ${error.message}"
+                        }
                     }
                 }
             }
