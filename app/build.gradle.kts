@@ -11,8 +11,8 @@ android {
         applicationId = "com.patlu43patlu.ujicoba"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     flavorDimensions += "role"
@@ -43,5 +43,5 @@ android {
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
-    implementation("live.videosdk:rtc-android-sdk:3.0.4")
+    implementation("live.videosdk:rtc-android-sdk:3.0.3")
 }
