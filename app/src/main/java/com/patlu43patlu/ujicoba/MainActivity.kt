@@ -142,8 +142,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(createRoomButton, matchWidth())
         root.addView(tokenInput, matchWidth())
         root.addView(nameInput, matchWidth())
-        root.addView(connectButton, matchWidth())
-        root.addView(leaveButton, matchWidth())
         root.addView(statusText, matchWidth())
 
         // SurfaceView milik VideoView ditempatkan di luar ScrollView.
@@ -153,6 +151,19 @@ class MainActivity : AppCompatActivity() {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             addView(root)
+        }
+        // Tombol aksi diletakkan di luar area gulir agar selalu terlihat,
+        // meskipun layar pendek dan area video sedang ditampilkan.
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(pad / 2, pad / 4, pad / 2, pad / 4)
+            setBackgroundColor(Color.rgb(245, 248, 252))
+            addView(connectButton, LinearLayout.LayoutParams(0, (52 * resources.displayMetrics.density).toInt(), 1f).apply {
+                marginEnd = pad / 2
+            })
+            addView(leaveButton, LinearLayout.LayoutParams(0, (52 * resources.displayMetrics.density).toInt(), 1f).apply {
+                marginStart = pad / 2
+            })
         }
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -165,9 +176,13 @@ class MainActivity : AppCompatActivity() {
             if (isParent) {
                 addView(remoteVideo, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    (360 * resources.displayMetrics.density).toInt()
+                    (160 * resources.displayMetrics.density).toInt()
                 ))
             }
+            addView(actionRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
         }
         setContentView(screen)
         restoreSavedFields()
