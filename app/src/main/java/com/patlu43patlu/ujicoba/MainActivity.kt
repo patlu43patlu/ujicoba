@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var room: live.videosdk.rtc.android.Room? = null
     private var joined = false
     private var joinInProgress = false
+    private val attachedParticipantIds = mutableSetOf<String>()
     private val savedFields by lazy {
         getSharedPreferences("videosdk_fields_${BuildConfig.APP_ROLE.lowercase()}", MODE_PRIVATE)
     }
@@ -375,6 +376,7 @@ class MainActivity : AppCompatActivity() {
                     reason: LeaveReason
                 ) {
                     if (isParent) {
+                        attachedParticipantIds.remove(participant.id)
                         runOnUiThread {
                             if (newRoom.participants.isEmpty()) remoteVideo.removeTrack()
                             participantStatusText.text = "Peserta keluar: ${participant.displayName}"
@@ -391,6 +393,7 @@ class MainActivity : AppCompatActivity() {
                     participantStatusText.text = "Peserta: belum ada"
                     videoStatusText.text = if (isParent) "Video: menunggu Child" else "Kamera: tidak aktif"
                     resolutionStatusText.text = "Resolusi: —"
+                    attachedParticipantIds.clear()
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
                     if (isParent) remoteVideo.removeTrack() else stopCameraForegroundService()
@@ -444,6 +447,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun attachParticipant(participant: live.videosdk.rtc.android.Participant) {
+        // onParticipantJoined dapat tiba ketika join() masih berjalan, lalu
+        // peserta yang sama juga ditemukan saat onRoomJoined. Jangan pasang
+        // listener dua kali untuk objek peserta yang sama.
+        if (!attachedParticipantIds.add(participant.id)) return
+
         participant.addEventListener(object : ParticipantEventListener() {
             override fun onStreamEnabled(stream: RTCStream) {
                 if (stream.kind == MediaType.VIDEO) {
