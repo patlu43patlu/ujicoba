@@ -3,6 +3,8 @@ package com.patlu43patlu.ujicoba
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.os.Build
 import android.graphics.Color
 import android.os.Bundle
@@ -44,10 +46,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var apiTokenInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var statusText: TextView
+    private lateinit var participantStatusText: TextView
+    private lateinit var videoStatusText: TextView
     private lateinit var remoteVideo: VideoView
     private lateinit var connectButton: Button
     private lateinit var leaveButton: Button
     private lateinit var createRoomButton: Button
+    private lateinit var copyRoomButton: Button
     private var room: live.videosdk.rtc.android.Room? = null
     private var joined = false
     private var joinInProgress = false
@@ -101,6 +106,11 @@ class MainActivity : AppCompatActivity() {
             visibility = if (isParent) View.VISIBLE else View.GONE
             setOnClickListener { createRoom() }
         }
+        copyRoomButton = Button(this).apply {
+            text = "Salin Room ID"
+            visibility = if (isParent) View.VISIBLE else View.GONE
+            setOnClickListener { copyRoomId() }
+        }
         tokenInput = EditText(this).apply {
             hint = "Tempel RTC Token (untuk bergabung)"
             setSingleLine(false)
@@ -121,6 +131,18 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, pad / 2, 0, pad / 2)
         }
+        participantStatusText = TextView(this).apply {
+            text = "Peserta: belum ada"
+            textSize = 13f
+            setTextColor(Color.rgb(70, 85, 105))
+            gravity = Gravity.CENTER
+        }
+        videoStatusText = TextView(this).apply {
+            text = if (isParent) "Video: menunggu Child" else "Kamera: siap saat terhubung"
+            textSize = 13f
+            setTextColor(Color.rgb(70, 85, 105))
+            gravity = Gravity.CENTER
+        }
         remoteVideo = VideoView(this).apply {
             setBackgroundColor(Color.BLACK)
             visibility = if (isParent) View.VISIBLE else View.GONE
@@ -140,9 +162,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(roomIdInput, matchWidth())
         root.addView(apiTokenInput, matchWidth())
         root.addView(createRoomButton, matchWidth())
+        root.addView(copyRoomButton, matchWidth())
         root.addView(tokenInput, matchWidth())
         root.addView(nameInput, matchWidth())
         root.addView(statusText, matchWidth())
+        root.addView(participantStatusText, matchWidth())
+        root.addView(videoStatusText, matchWidth())
 
         // SurfaceView milik VideoView ditempatkan di luar ScrollView.
         // Ini menghindari masalah komposisi SurfaceView saat menjadi anak
@@ -191,8 +216,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun restoreSavedFields() {
         roomIdInput.setText(savedFields.getString("room_id", "").orEmpty())
-        apiTokenInput.setText(savedFields.getString("crawler_token", "").orEmpty())
-        tokenInput.setText(savedFields.getString("rtc_token", "").orEmpty())
+        // Hapus token lama yang mungkin tersimpan oleh versi sebelumnya.
+        savedFields.edit().remove("crawler_token").remove("rtc_token").apply()
+        apiTokenInput.setText("")
+        tokenInput.setText("")
         nameInput.setText(savedFields.getString("device_name", if (isParent) "Parent" else "Child").orEmpty())
     }
 
@@ -203,8 +230,6 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) = Unit
         }
         roomIdInput.addTextChangedListener(watcher)
-        apiTokenInput.addTextChangedListener(watcher)
-        tokenInput.addTextChangedListener(watcher)
         nameInput.addTextChangedListener(watcher)
     }
 
@@ -212,8 +237,6 @@ class MainActivity : AppCompatActivity() {
         if (!::roomIdInput.isInitialized) return
         savedFields.edit()
             .putString("room_id", roomIdInput.text.toString())
-            .putString("crawler_token", apiTokenInput.text.toString())
-            .putString("rtc_token", tokenInput.text.toString())
             .putString("device_name", nameInput.text.toString())
             .apply()
     }
@@ -222,6 +245,17 @@ class MainActivity : AppCompatActivity() {
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
+
+    private fun copyRoomId() {
+        val value = roomIdInput.text.toString().trim()
+        if (value.isBlank()) {
+            Toast.makeText(this, "Room ID belum tersedia", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Room ID", value))
+        Toast.makeText(this, "Room ID berhasil disalin", Toast.LENGTH_SHORT).show()
+    }
 
     private fun createRoom() {
         val apiToken = apiTokenInput.text.toString().trim()
@@ -323,7 +357,9 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onParticipantJoined(participant: live.videosdk.rtc.android.Participant) {
                     if (isParent) attachParticipant(participant)
-                    statusText.text = "Terhubung — peserta: ${participant.displayName}"
+                    runOnUiThread {
+                        participantStatusText.text = "Peserta terhubung: ${participant.displayName}"
+                    }
                 }
 
                 override fun onParticipantLeft(
@@ -331,8 +367,11 @@ class MainActivity : AppCompatActivity() {
                     reason: LeaveReason
                 ) {
                     if (isParent) {
-                        remoteVideo.removeTrack()
-                        statusText.text = "Peserta keluar dari ruang"
+                        runOnUiThread {
+                            if (newRoom.participants.isEmpty()) remoteVideo.removeTrack()
+                            participantStatusText.text = "Peserta keluar: ${participant.displayName}"
+                            if (newRoom.participants.isEmpty()) videoStatusText.text = "Video: menunggu Child"
+                        }
                     }
                 }
 
@@ -341,6 +380,8 @@ class MainActivity : AppCompatActivity() {
                     joinInProgress = false
                     room = null
                     statusText.text = "Sesi berakhir"
+                    participantStatusText.text = "Peserta: belum ada"
+                    videoStatusText.text = if (isParent) "Video: menunggu Child" else "Kamera: tidak aktif"
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
                     if (isParent) remoteVideo.removeTrack() else stopCameraForegroundService()
@@ -348,9 +389,12 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onError(error: VideoSDKError) {
                     runOnUiThread {
+                        // Error tidak otomatis berarti Room sudah ditutup. Pertahankan
+                        // referensi Room agar pengguna tetap bisa menekan Akhiri sesi.
+                        joinInProgress = false
                         statusText.text = "Kesalahan VideoSDK: ${error.message}"
-                        connectButton.isEnabled = true
-                        leaveButton.isEnabled = joined
+                        connectButton.isEnabled = room == null && !joined
+                        leaveButton.isEnabled = room != null
                     }
                 }
             })
@@ -398,13 +442,13 @@ class MainActivity : AppCompatActivity() {
                         try {
                             val videoTrack = stream.track as? VideoTrack
                             if (videoTrack == null) {
-                                statusText.text = "Aliran video diterima, tetapi jenis track tidak sesuai."
+                                videoStatusText.text = "Aliran video diterima, tetapi jenis track tidak sesuai."
                                 return@runOnUiThread
                             }
                             remoteVideo.addTrack(videoTrack, object : RendererCommon.RendererEvents {
                                 override fun onFirstFrameRendered() {
                                     runOnUiThread {
-                                        statusText.text = "Gambar video Child berhasil tampil."
+                                        videoStatusText.text = "Gambar video Child berhasil tampil."
                                     }
                                 }
 
@@ -414,21 +458,24 @@ class MainActivity : AppCompatActivity() {
                                     rotation: Int
                                 ) {
                                     runOnUiThread {
-                                        statusText.text =
-                                            "Menerima gambar Child: ${videoWidth}x${videoHeight} (rotasi ${rotation}°)"
+                                        videoStatusText.text =
+                                            "Resolusi video: ${videoWidth}x${videoHeight} (rotasi ${rotation}°)"
                                     }
                                 }
                             })
-                            statusText.text = "Aliran video diterima; menunggu gambar pertama..."
+                            videoStatusText.text = "Aliran video diterima; menunggu gambar pertama..."
                         } catch (error: Exception) {
-                            statusText.text = "Gagal menampilkan video: ${error.message}"
+                            videoStatusText.text = "Gagal menampilkan video: ${error.message}"
                         }
                     }
                 }
             }
 
             override fun onStreamDisabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) runOnUiThread { remoteVideo.removeTrack() }
+                if (stream.kind == MediaType.VIDEO) runOnUiThread {
+                    remoteVideo.removeTrack()
+                    videoStatusText.text = "Video Child dihentikan"
+                }
             }
         })
     }
