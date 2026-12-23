@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -139,7 +140,17 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             if (isParent) (360 * resources.displayMetrics.density).toInt() else 1
         ))
-        setContentView(root)
+        // Bungkus seluruh konten dalam ScrollView agar area video di bagian bawah
+        // tetap dapat dijangkau pada layar ponsel yang lebih pendek.
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(root, ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        setContentView(scrollView)
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(
