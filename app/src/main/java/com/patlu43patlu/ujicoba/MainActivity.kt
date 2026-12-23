@@ -152,11 +152,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         remoteVideo = VideoView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            // Force the dedicated SurfaceView surface above the app window.
-            // The video occupies its own fixed region and does not overlap controls.
-            // Must be configured before the view is attached to the window.
-            setZOrderOnTop(true)
+            // Jangan beri latar pada VideoView: VideoView adalah SurfaceView, sehingga
+            // latar buram digambar menutupi permukaan videonya sendiri.
             visibility = if (isParent) View.VISIBLE else View.GONE
         }
         connectButton = Button(this).apply {
