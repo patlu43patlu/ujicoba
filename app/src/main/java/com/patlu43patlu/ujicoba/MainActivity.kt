@@ -203,15 +203,19 @@ class MainActivity : AppCompatActivity() {
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
+            // Bagi ruang layar secara dinamis: formulir tetap dapat digulir,
+            // sementara area video mendapat porsi lebih besar dan tidak lagi
+            // terkunci pada tinggi 160dp.
             addView(controlsScroll, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
-                1f
+                if (isParent) 0.85f else 1f
             ))
             if (isParent) {
                 addView(remoteVideo, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    (160 * resources.displayMetrics.density).toInt()
+                    0,
+                    1.4f
                 ))
             }
             addView(actionRow, LinearLayout.LayoutParams(
