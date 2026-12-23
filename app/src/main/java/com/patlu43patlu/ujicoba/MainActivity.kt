@@ -153,6 +153,10 @@ class MainActivity : AppCompatActivity() {
         }
         remoteVideo = VideoView(this).apply {
             setBackgroundColor(Color.BLACK)
+            // Force the dedicated SurfaceView surface above the app window.
+            // The video occupies its own fixed region and does not overlap controls.
+            // Must be configured before the view is attached to the window.
+            setZOrderOnTop(true)
             visibility = if (isParent) View.VISIBLE else View.GONE
         }
         connectButton = Button(this).apply {
@@ -465,7 +469,8 @@ class MainActivity : AppCompatActivity() {
                             remoteVideo.addTrack(videoTrack, object : RendererCommon.RendererEvents {
                                 override fun onFirstFrameRendered() {
                                     runOnUiThread {
-                                        videoStatusText.text = "Gambar video Child berhasil tampil."
+                                        videoStatusText.text =
+                                            "Renderer menerima frame pertama; tampilan layar belum terverifikasi."
                                     }
                                 }
 
