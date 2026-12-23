@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.TextWatcher
+import android.text.Editable
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -47,6 +49,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var createRoomButton: Button
     private var room: live.videosdk.rtc.android.Room? = null
     private var joined = false
+    private val savedFields by lazy {
+        getSharedPreferences("videosdk_fields_${BuildConfig.APP_ROLE.lowercase()}", MODE_PRIVATE)
+    }
 
     private val isParent get() = BuildConfig.APP_ROLE == "Parent"
 
@@ -150,6 +155,37 @@ class MainActivity : AppCompatActivity() {
             addView(root)
         }
         setContentView(scrollView)
+        restoreSavedFields()
+        attachFieldPersistence()
+    }
+
+    private fun restoreSavedFields() {
+        roomIdInput.setText(savedFields.getString("room_id", "").orEmpty())
+        apiTokenInput.setText(savedFields.getString("crawler_token", "").orEmpty())
+        tokenInput.setText(savedFields.getString("rtc_token", "").orEmpty())
+        nameInput.setText(savedFields.getString("device_name", if (isParent) "Parent" else "Child").orEmpty())
+    }
+
+    private fun attachFieldPersistence() {
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = saveFields()
+            override fun afterTextChanged(s: Editable?) = Unit
+        }
+        roomIdInput.addTextChangedListener(watcher)
+        apiTokenInput.addTextChangedListener(watcher)
+        tokenInput.addTextChangedListener(watcher)
+        nameInput.addTextChangedListener(watcher)
+    }
+
+    private fun saveFields() {
+        if (!::roomIdInput.isInitialized) return
+        savedFields.edit()
+            .putString("room_id", roomIdInput.text.toString())
+            .putString("crawler_token", apiTokenInput.text.toString())
+            .putString("rtc_token", tokenInput.text.toString())
+            .putString("device_name", nameInput.text.toString())
+            .apply()
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(
@@ -191,6 +227,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 roomIdInput.setText(newRoomId)
+                saveFields()
                 statusText.text = "Room berhasil dibuat. Room ID siap dibagikan ke Child."
             } catch (error: Exception) {
                 statusText.text = "Gagal membuat Room: ${error.message}"
@@ -335,6 +372,11 @@ class MainActivity : AppCompatActivity() {
                 connectButton.isEnabled = true
             }
         }
+    }
+
+    override fun onPause() {
+        saveFields()
+        super.onPause()
     }
 
     override fun onDestroy() {
