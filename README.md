@@ -1,52 +1,44 @@
-# Uji Coba RTC — 100ms
+# Uji Coba RTC — VideoSDK
 
-Proyek Android terpisah untuk menguji kestabilan video real-time antara dua aplikasi:
-- **Parent** menerima video.
-- **Child** mengirim video kamera.
+Proyek Android mandiri untuk menguji kestabilan video real-time. Tidak mengambil atau mengubah kode Promagh/nmaX.
 
-Provider tahap pertama: **100ms**. Proyek ini tidak mengambil atau mengubah kode Promagh/nmaX.
+## Varian aplikasi
 
-## Status
+- **Parent**: bergabung dengan mode `RECV_ONLY`, hanya menerima video.
+- **Child**: kamera aktif dan bergabung dengan mode `SEND_AND_RECV`. SDK Android 3.x tidak menyediakan mode `SEND_ONLY`; tampilan aplikasi Child tidak menampilkan video peserta lain.
 
-Kerangka Android awal menggunakan 100ms Room Kit (Prebuilt). Build menghasilkan dua varian APK dari satu basis kode:
-- `app-parent-debug.apk`
-- `app-child-debug.apk`
+Dua APK dibuat dari satu basis kode melalui product flavors.
 
-## Persiapan akun 100ms
+## Persiapan VideoSDK
 
-1. Buat akun di https://www.100ms.live/
-2. Buat satu template/room untuk uji coba video.
-3. Pastikan template memiliki dua role: satu role yang dapat publish kamera (Child) dan satu role penerima (Parent).
-4. Buat/copy **Room Code** untuk masing-masing role.
-5. Room Code bukan secret server-side, tetapi tetap jangan commit token sementara atau kredensial dashboard.
+1. Masuk ke https://app.videosdk.live/dashboard.
+2. Buat Room/Meeting di dashboard dan salin **Room ID**.
+3. Di API Keys, buat token dengan pilihan role **RTC** dan masa berlaku 7 hari.
+4. Simpan token di tempat pribadi. Jangan kirim token atau API Secret ke chat, jangan commit ke GitHub, dan jangan masukkan ke kode sumber.
 
-## Menyiapkan Room Code di aplikasi
+## Menjalankan pengujian
 
-Saat pertama dibuka, masing-masing aplikasi meminta Room Code dan nama pengguna. Masukkan:
-- APK Parent: Room Code untuk role Parent.
-- APK Child: Room Code untuk role Child.
+1. Install APK Parent dan APK Child pada dua perangkat/klien yang berbeda.
+2. Masukkan Room ID yang sama pada keduanya.
+3. Tempel RTC Token pada masing-masing aplikasi (token yang sama dapat digunakan untuk smoke test awal; untuk pengujian terkontrol/produksi, terbitkan token peserta yang terikat ke room dan participant dari backend).
+4. Hubungkan Parent terlebih dahulu, lalu Child.
+5. Pastikan Parent menerima gambar kamera Child.
+6. Ulangi pengujian dengan Wi-Fi dan data seluler pada kondisi yang sebanding.
 
-Kedua APK harus memakai room/template yang sama, tetapi Room Code sesuai role masing-masing.
+## Build
 
-## Build lokal
-
-Gunakan JDK 17 dan Gradle 8.9 atau versi kompatibel dengan Android Gradle Plugin 8.7.3.
+JDK 17, Android Gradle Plugin 8.7.3, Gradle 8.9:
 
 ```bash
 gradle assembleParentDebug assembleChildDebug
 ```
 
-## Pengujian
+GitHub Actions menjalankan build otomatis dan mengunggah kedua APK sebagai artifact jika build berhasil.
 
-1. Install APK Parent dan Child pada perangkat uji.
-2. Jalankan Parent dan masukkan Room Code Parent.
-3. Jalankan Child dan masukkan Room Code Child, lalu izinkan kamera/mikrofon.
-4. Periksa video dari Child pada Parent.
-5. Ulangi dengan Wi-Fi dan data seluler. Jangan ubah konfigurasi jaringan di tengah satu sesi pengukuran.
+## Batasan tahap uji
 
-## Catatan
-
-- Ini proyek uji provider, bukan aplikasi produksi.
-- Tidak ada Firebase, Cloudflare Worker, LiveKit, Agora, atau konfigurasi Promagh di repository ini.
-- Kualitas dan adaptasi jaringan mengikuti konfigurasi room/role dan kemampuan SDK 100ms. Pengujian nyata tetap diperlukan.
-- Jangan memasukkan API secret, management token, atau kredensial dashboard ke APK maupun Git.
+- SDK VideoSDK 3.x memerlukan Android API 24+ dan perangkat ARM64/ARMv7.
+- Mode Android SDK 3.x yang tersedia adalah `SEND_AND_RECV`, `RECV_ONLY`, dan `SIGNALLING_ONLY`; tidak ada `SEND_ONLY`.
+- Token dashboard 7 hari adalah token pengembangan/pengujian, bukan mekanisme autentikasi produksi.
+- Token dimasukkan manual di layar dan hanya disimpan dalam memori selama aplikasi berjalan.
+- Belum ada backend token, Firebase, Cloudflare Worker, LiveKit, Agora, atau konfigurasi Promagh di repository ini.
