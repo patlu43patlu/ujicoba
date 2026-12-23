@@ -2,6 +2,8 @@ package com.patlu43patlu.ujicoba
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.os.Build
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -145,10 +147,7 @@ class MainActivity : AppCompatActivity() {
         val scrollView = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            addView(root, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
-            ))
+            addView(root)
         }
         setContentView(scrollView)
     }
@@ -227,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         connectButton.isEnabled = false
         statusText.text = "Menghubungkan..."
         try {
+            if (!isParent) startCameraForegroundService()
             val newRoom = VideoSDK.createRoom(
                 roomId = roomId,
                 token = token,
@@ -266,7 +266,7 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "Sesi berakhir"
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
-                    if (isParent) remoteVideo.removeTrack()
+                    if (isParent) remoteVideo.removeTrack() else stopCameraForegroundService()
                 }
 
                 override fun onError(error: VideoSDKError) {
@@ -284,12 +284,27 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "Gagal bergabung: ${error.message}"
                     connectButton.isEnabled = true
                     leaveButton.isEnabled = false
+                    if (!isParent) stopCameraForegroundService()
                 }
             }
         } catch (error: Exception) {
             statusText.text = "Gagal menyiapkan ruang: ${error.message}"
             connectButton.isEnabled = true
+            if (!isParent) stopCameraForegroundService()
         }
+    }
+
+    private fun startCameraForegroundService() {
+        val intent = Intent(this, CameraForegroundService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun stopCameraForegroundService() {
+        stopService(Intent(this, CameraForegroundService::class.java))
     }
 
     private fun attachParticipant(participant: live.videosdk.rtc.android.Participant) {
